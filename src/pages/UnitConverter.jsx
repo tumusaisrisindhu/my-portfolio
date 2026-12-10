@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
-import { Listbox } from "@headlessui/react";
+import { useEffect, useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import axios from "axios";
+import { apiOrigin } from "../services/apiOrigin";
 
-function UnitConverter() {
+export default function UnitConverter() {
   const [config, setConfig] = useState({});
   const [category, setCategory] = useState("");
   const [value, setValue] = useState("");
@@ -10,202 +11,76 @@ function UnitConverter() {
   const [toUnit, setToUnit] = useState("");
   const [result, setResult] = useState(null);
   const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [converting, setConverting] = useState(false);
 
-  const filteredCategories = Object.keys(config).filter((cat) =>
-    cat.toLowerCase().includes(search.toLowerCase()),
-  );
+  function selectCategory(next, options) {
+    setCategory(next);
+    setFromUnit(options[next]?.[0] || "");
+    setToUnit(options[next]?.[1] || options[next]?.[0] || "");
+    setResult(null);
+  }
 
-  //  FETCH CONFIG FROM BACKEND
   useEffect(() => {
-    const fetchConfig = async () => {
-      try {
-        const res = await axios.get("http://localhost:5000/converter-config");
-        setConfig(res.data);
-
-        // set defaults safely
-        const firstCategory = Object.keys(res.data)[0];
-        if (firstCategory) {
-          setCategory(firstCategory);
-          setFromUnit(res.data[firstCategory][0]);
-          setToUnit(res.data[firstCategory][1]);
-        }
-      } catch (err) {
-        console.error(err);
-      }
-    };
-
-    fetchConfig();
+    const controller = new AbortController();
+    axios.get(`${apiOrigin}/converter-config`, { signal: controller.signal })
+      .then(({ data }) => {
+        setConfig(data);
+        selectCategory(Object.keys(data)[0] || "", data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Could not load the conversion categories.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, []);
 
-  //  update units when category changes
-  useEffect(() => {
-    if (config[category]) {
-      setFromUnit(config[category][0]);
-      setToUnit(config[category][1]);
-    }
-  }, [category, config]);
-
-  //  CONVERT
-  const handleConvert = async () => {
+  async function convert(event) {
+    event.preventDefault();
+    if (converting) return;
+    setConverting(true);
+    setResult(null);
+    setError("");
     try {
-      const res = await axios.post("http://localhost:5000/convert", {
-        value,
-        from_unit: fromUnit,
-        to_unit: toUnit,
-        category,
-      });
-
-      setResult(res.data.result);
+      const { data } = await axios.post(`${apiOrigin}/convert`, { value, from_unit: fromUnit, to_unit: toUnit, category });
+      setResult({ value: data.result, from: fromUnit, to: toUnit, input: value });
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.error || "Conversion failed. Check the value and try again.");
+    } finally {
+      setConverting(false);
     }
-  };
+  }
+
+  const categories = Object.keys(config).filter((item) => item === category || item.toLowerCase().includes(search.trim().toLowerCase()));
+  const units = (config[category] || []).map((unit) => <option key={unit} value={unit}>{unit}</option>);
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-white dark:bg-black">
-      <div className="w-full max-w-md p-8 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-lg bg-white dark:bg-black">
-        <h1 className="text-3xl font-bold text-center mb-6 text-black dark:text-white">
-          Unit Converter
-        </h1>
-
-        {/* CATEGORY */}
-        <label className="block mb-2 text-sm text-gray-600 dark:text-gray-400">
-          Category:
+    <div className="tool-panel">
+      <form className="tool-form" onSubmit={convert}>
+        <label>Find a category<input type="search" value={search} placeholder="Filter categories" onChange={(event) => setSearch(event.target.value)} /></label>
+        <label>Category
+          <select disabled={!category} value={category} onChange={(event) => selectCategory(event.target.value, config)}>
+            {categories.map((item) => <option key={item}>{item}</option>)}
+          </select>
         </label>
-        <Listbox value={category} onChange={setCategory}>
-          <div className="relative mb-4">
-            <Listbox.Button className="w-full p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-black dark:text-white">
-              {category}
-            </Listbox.Button>
-
-            <Listbox.Options
-              className="absolute mt-1 w-full bg-white dark:bg-black border border-gray-300 dark:border-gray-700 rounded-md shadow-lg z-50
-              max-h-60 overflow-y-auto"
-            >
-              {/* 🔍 SEARCH INPUT */}
-              <div className="p-2 sticky top-0 bg-white dark:bg-black z-10">
-                <input
-                  type="text"
-                  placeholder="Search..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full p-2 text-sm border border-gray-300 dark:border-gray-700 rounded-md bg-transparent text-black dark:text-white"
-                />
-              </div>
-
-              {filteredCategories.map((item) => (
-                <Listbox.Option
-                  key={item}
-                  value={item}
-                  className={({ active }) =>
-                    `p-3 cursor-pointer ${
-                      active
-                        ? "bg-green-400 text-black"
-                        : "text-black dark:text-white"
-                    }`
-                  }
-                >
-                  {item}
-                </Listbox.Option>
-              ))}
-            </Listbox.Options>
-          </div>
-        </Listbox>
-
-        {/* VALUE */}
-        <label className="block mb-2 text-sm text-gray-600 dark:text-gray-400">
-          Value:
-        </label>
-        <input
-          type="number"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Enter value"
-          className="w-full mb-4 p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-transparent text-black dark:text-white"
-        />
-
-        {/* FROM */}
-        <label className="block mb-2 text-sm text-gray-600 dark:text-gray-400">
-          From:
-        </label>
-        <Listbox value={fromUnit} onChange={setFromUnit}>
-          <div className="relative mb-4">
-            <Listbox.Button className="w-full p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-black dark:text-white">
-              {fromUnit}
-            </Listbox.Button>
-
-            <Listbox.Options
-              className="absolute mt-1 w-full bg-white dark:bg-black border border-gray-300 dark:border-gray-700 rounded-md shadow-lg z-50
-              max-h-60 overflow-y-auto"
-            >
-              {(config[category] || []).map((unit) => (
-                <Listbox.Option
-                  key={unit}
-                  value={unit}
-                  className={({ active }) =>
-                    `p-3 cursor-pointer ${
-                      active
-                        ? "bg-green-400 text-black"
-                        : "text-black dark:text-white"
-                    }`
-                  }
-                >
-                  {unit}
-                </Listbox.Option>
-              ))}
-            </Listbox.Options>
-          </div>
-        </Listbox>
-
-        {/* TO */}
-        <label className="block mb-2 text-sm text-gray-600 dark:text-gray-400">
-          To:
-        </label>
-        <Listbox value={toUnit} onChange={setToUnit}>
-          <div className="relative mb-6">
-            <Listbox.Button className="w-full p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-black text-black dark:text-white">
-              {toUnit}
-            </Listbox.Button>
-
-            <Listbox.Options className="absolute mt-1 w-full bg-white dark:bg-black border border-gray-300 dark:border-gray-700 rounded-md shadow-lg z-50 max-h-60 overflow-y-auto">
-              {(config[category] || []).map((unit) => (
-                <Listbox.Option
-                  key={unit}
-                  value={unit}
-                  className={({ active }) =>
-                    `p-3 cursor-pointer ${
-                      active
-                        ? "bg-green-400 text-black"
-                        : "text-black dark:text-white"
-                    }`
-                  }
-                >
-                  {unit}
-                </Listbox.Option>
-              ))}
-            </Listbox.Options>
-          </div>
-        </Listbox>
-
-        {/* BUTTON */}
-        <button
-          onClick={handleConvert}
-          className="w-full py-3 rounded-md border border-gray-300 dark:border-gray-600
-          hover:bg-black hover:text-white
-          dark:hover:bg-white dark:hover:text-black transition"
-        >
-          Convert
-        </button>
-
-        {/* RESULT */}
-        {result !== null && (
-          <div className="mt-6 text-center text-lg text-green-400">
-            Result: {result}
-          </div>
-        )}
-      </div>
+        <label>Value<input type="number" step="any" required value={value} onChange={(event) => setValue(event.target.value)} /></label>
+        <div className="tool-row">
+          <label>From<select disabled={!category} value={fromUnit} onChange={(event) => setFromUnit(event.target.value)}>{units}</select></label>
+          <button type="button" className="social" aria-label="Swap units" disabled={!category} onClick={() => {
+            setFromUnit(toUnit);
+            setToUnit(fromUnit);
+            setResult(null);
+          }}><ArrowLeftRight size={17} /></button>
+          <label>To<select disabled={!category} value={toUnit} onChange={(event) => setToUnit(event.target.value)}>{units}</select></label>
+        </div>
+        <button className="button primary" disabled={!category || loading || converting}>{converting ? "Converting…" : "Convert"}</button>
+        {loading && <p className="form-status" role="status">Loading conversion categories…</p>}
+        {error && <p className="form-status error" role="alert">{error}</p>}
+      </form>
+      {result && <div className="tool-result"><p>{result.input} {result.from} equals</p><output>{result.value} {result.to}</output></div>}
     </div>
   );
 }
-
-export default UnitConverter;

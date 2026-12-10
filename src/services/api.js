@@ -1,7 +1,8 @@
 import axios from "axios";
+import { apiOrigin } from "./apiOrigin";
 
 const API = axios.create({
-  baseURL: "http://localhost:5000", // change after deployment
+  baseURL: apiOrigin,
 });
 
 // todo list APIs start, used axios

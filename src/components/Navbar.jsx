@@ -1,127 +1,63 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Menu, Moon, Sun, X } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 
 const sections = [
-  { id: "hero", label: "Home" },
-  { id: "about", label: "About" },
-  { id: "projects", label: "Projects" },
-  { id: "resume", label: "Resume" },
-  { id: "certifications", label: "Certs" },
+  ["hero", "Home"], ["about", "About Me"], ["skills", "Skills"],
+  ["projects", "Projects"], ["contact", "Contact"], ["resume", "Resume"],
 ];
 
-function Navbar({ theme, setTheme }) {
+export default function Navbar({ theme, setTheme }) {
+  const [open, setOpen] = useState(false);
   const [active, setActive] = useState("hero");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef(null);
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY;
-
-      sections.forEach((sec) => {
-        const el = document.getElementById(sec.id);
-        if (el) {
-          if (
-            scrollY >= el.offsetTop - 120 &&
-            scrollY < el.offsetTop + el.offsetHeight
-          ) {
-            setActive(sec.id);
-          }
-        }
-      });
+    if (pathname !== "/") return;
+    const update = () => {
+      const atBottom = window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+      if (atBottom) {
+        setActive(hash === "#contact" ? "contact" : "resume");
+        return;
+      }
+      const visible = sections.filter(([id]) => document.getElementById(id)?.getBoundingClientRect().top <= 145);
+      setActive(visible.at(-1)?.[0] || "hero");
     };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [pathname, hash]);
 
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
+  const current = pathname.startsWith("/projects") ? "projects" : pathname === "/" ? active : "";
   return (
-    <nav className="fixed top-0 left-0 w-full z-40 backdrop-blur-md bg-white/70 dark:bg-black/70 border-b border-gray-300 dark:border-gray-800">
-      <div className="flex justify-between items-center px-6 py-4">
-        {/* LOGO */}
-        <h1
-          onClick={() =>
-            window.scrollTo({
-              top: 0,
-              behavior: "smooth",
-            })
-          }
-          className="font-bold text-lg tracking-wide cursor-pointer"
-        >
-          Sai Sri Sindhu
-        </h1>
-
-        {/* DESKTOP MENU */}
-        <div className="hidden md:flex space-x-8">
-          {sections.map((sec) => (
-            <a
-              key={sec.id}
-              href={`#${sec.id}`}
-              className="relative group text-sm font-medium"
-            >
-              <span
-                className={`transition ${
-                  active === sec.id
-                    ? "text-green-400"
-                    : "text-gray-600 dark:text-gray-400 group-hover:text-black dark:group-hover:text-white"
-                }`}
-              >
-                {sec.label}
-              </span>
-
-              {/* Animated underline */}
-              <span
-                className={`absolute left-0 -bottom-1 h-[2px] bg-green-400 transition-all duration-300 ${
-                  active === sec.id ? "w-full" : "w-0 group-hover:w-full"
-                }`}
-              />
-            </a>
+    <header className="site-header" onKeyDown={(event) => {
+      if (event.key === "Escape" && open) {
+        setOpen(false);
+        menuButton.current?.focus();
+      }
+    }}>
+      <div className="wrap nav-row">
+        <Link to="/#hero" className="brand" onClick={() => setOpen(false)}><span>SS</span> Sindhu</Link>
+        <nav id="site-navigation" className={open ? "site-nav open" : "site-nav"} aria-label="Main navigation">
+          {sections.map(([id, label]) => (
+            <Link key={id} to={`/#${id}`} onClick={() => setOpen(false)} aria-current={current === id ? "location" : undefined}>{label}</Link>
           ))}
-        </div>
-
-        {/* RIGHT SIDE */}
-        <div className="flex items-center gap-4">
-          {/* THEME TOGGLE */}
-          <button
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="text-xl hover:scale-110 transition"
-          >
-            {theme === "dark" ? "🌙" : "☀️"}
+        </nav>
+        <div className="nav-controls">
+          <button type="button" className="social" aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-
-          {/* MOBILE MENU BUTTON */}
-          <button
-            className="md:hidden text-xl"
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            ☰
+          <button ref={menuButton} type="button" className="social menu-toggle" aria-controls="site-navigation" aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>
+            {open ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </div>
-
-      {/* MOBILE MENU */}
-      <div
-        className={`md:hidden overflow-hidden transition-all duration-300 ${
-          menuOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
-        }`}
-      >
-        <div className="flex flex-col items-center py-4 bg-white/90 dark:bg-black/90 backdrop-blur-md">
-          {sections.map((sec) => (
-            <a
-              key={sec.id}
-              href={`#${sec.id}`}
-              onClick={() => setMenuOpen(false)}
-              className={`py-2 text-lg ${
-                active === sec.id
-                  ? "text-green-400"
-                  : "text-gray-600 dark:text-gray-400"
-              }`}
-            >
-              {sec.label}
-            </a>
-          ))}
-        </div>
-      </div>
-    </nav>
+    </header>
   );
 }
-
-export default Navbar;

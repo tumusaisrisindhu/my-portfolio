@@ -1,68 +1,34 @@
 import { useState } from "react";
-import { FaEdit } from "react-icons/fa";
+import { Pencil } from "lucide-react";
 
-function PlayerCard({ symbol, playerName, onSave, active }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(playerName);
+export default function PlayerCard({ symbol, playerName, onSave, active, busy }) {
+  const [draft, setDraft] = useState(null);
 
-  const handleSave = async () => {
-    const formattedName = name.charAt(0).toUpperCase() + name.slice(1);
-
-    await onSave(symbol, formattedName);
-
-    setEditing(false);
-  };
+  async function save(event) {
+    event.preventDefault();
+    const value = draft.trim();
+    if (!value) return;
+    const formatted = value.charAt(0).toUpperCase() + value.slice(1);
+    if (await onSave(formatted)) setDraft(null);
+  }
 
   return (
-    <div
-      className={`
-        flex items-center justify-between
-        rounded-2xl border p-4
-        backdrop-blur-lg
-        ${
-          active
-            ? "border-green-400 bg-green-400/10"
-            : "border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5"
-        }
-      `}
-    >
-      <div>
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          Player {symbol}
-        </p>
-
-        {editing ? (
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="
-              mt-1 rounded-lg
-              bg-black/30 px-2 py-1
-              outline-none
-            "
-          />
-        ) : (
-          <h2 className="text-xl font-bold">{playerName}</h2>
-        )}
-      </div>
-
-      {editing ? (
-        <button
-          onClick={handleSave}
-          className="
-            rounded-lg bg-green-400
-            px-3 py-1 text-black
-          "
-        >
-          Save
-        </button>
+    <div className="player-card" data-active={active}>
+      <span className="mono">Player {symbol}</span>
+      {draft === null ? (
+        <div className="section-heading player-name">
+          <strong>{playerName}</strong>
+          <button className="social" type="button" aria-label={`Edit player ${symbol} name`} onClick={() => setDraft(playerName)}><Pencil size={15} /></button>
+        </div>
       ) : (
-        <button onClick={() => setEditing(true)} className="text-green-400">
-          <FaEdit />
-        </button>
+        <form className="tool-form" onSubmit={save}>
+          <input aria-label={`Player ${symbol} name`} required value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <div className="actions">
+            <button className="button primary small" disabled={busy}>Save</button>
+            <button className="button secondary small" type="button" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </form>
       )}
     </div>
   );
 }
-
-export default PlayerCard;

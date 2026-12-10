@@ -1,53 +1,38 @@
-import { motion } from "framer-motion";
+import { BookOpen, GraduationCap, Layers3 } from "lucide-react";
+import Reveal from "./Reveal";
 
-function About() {
+const education = [
+  { Icon: Layers3, dates: "2026–Present", title: "Python Full Stack with GenAI", school: "NextWave Intensive Program" },
+  { Icon: GraduationCap, dates: "2021–2025", title: "B.Tech in Computer Science and Data Science", school: "Raghu Institute of Technology", result: "CGPA 7.74" },
+  { Icon: BookOpen, title: "Intermediate", school: "Tirumala Mahila Junior Kalasala", result: "93.3%" },
+];
+
+export default function About() {
   return (
-    <section id="about" className="py-20 px-6 md:px-20">
-      <motion.div
-        initial={{ opacity: 0, y: 60 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        viewport={{ once: true }}
-        className="max-w-4xl"
-      >
-        <h2 className="text-4xl font-bold mb-6 text-green-400">About Me</h2>
-
-        <p className="text-gray-600 dark:text-gray-300 text-lg mb-6">
-          I build full-stack applications using React and Flask, focusing on
-          clean architecture, performance, and real-world usability.
-        </p>
-
-        <p className="text-gray-600 dark:text-gray-300 mb-6">
-          I have worked on API-driven applications including a To-Do system with
-          full CRUD operations, a weather application using external APIs, and
-          backend-driven logic systems like games and utilities.
-        </p>
-
-        <div className="space-y-4">
-          <div>
-            <h3 className="font-semibold">Backend Development</h3>
-            <p className="text-gray-500">
-              REST APIs, Flask, data handling, system design
-            </p>
-          </div>
-
-          <div>
-            <h3 className="font-semibold">Frontend</h3>
-            <p className="text-gray-500">
-              React, responsive UI, component architecture
-            </p>
-          </div>
-
-          <div>
-            <h3 className="font-semibold">Database</h3>
-            <p className="text-gray-500">
-              MySQL, structured data design, CRUD operations
-            </p>
-          </div>
+    <section id="about" className="section">
+      <div className="wrap about-layout">
+        <Reveal>
+          <h2>About Me</h2>
+          <p className="section-copy">I’m a developer with a background in Computer Science and Data Science. I enjoy building responsive React interfaces and writing the Flask APIs that make them useful.</p>
+          <p className="section-copy">My projects include task management, games, and everyday utilities. I’m currently developing my Python full-stack skills and learning how to integrate generative AI into web applications.</p>
+        </Reveal>
+        <div className="education">
+          <Reveal><h3 className="subheading">Education Journey</h3></Reveal>
+          <ol className="timeline">
+            {education.map(({ Icon, dates, title, school, result }) => (
+              <Reveal as="li" key={title}>
+                <span className="timeline-icon"><Icon size={17} aria-hidden="true" /></span>
+                <div className="timeline-card surface">
+                  {dates && <p className="mono date">{dates}</p>}
+                  <h4>{title}</h4>
+                  <p className="timeline-school">{school}</p>
+                  {result && <p className="timeline-result mono">{result}</p>}
+                </div>
+              </Reveal>
+            ))}
+          </ol>
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }
-
-export default About;

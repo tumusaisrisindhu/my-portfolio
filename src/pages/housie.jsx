@@ -1,311 +1,151 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import {
-  Play,
-  Pause,
-  History,
-  X,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
-import { Listbox } from "@headlessui/react";
-import { ChevronDown } from "lucide-react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
+import { History, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Link } from "react-router-dom";
+import { apiOrigin } from "../services/apiOrigin";
 
-function HousiePage() {
-  const API = "http://localhost:5000/housie";
+const api = `${apiOrigin}/housie`;
+const numbers = Array.from({ length: 90 }, (_, index) => index + 1);
 
-  const [currentNumber, setCurrentNumber] = useState(null);
-  const [lastFive, setLastFive] = useState([]);
-  const [generatedNumbers, setGeneratedNumbers] = useState([]);
-
-  const [historyOpen, setHistoryOpen] = useState(false);
-
+export default function HousiePage() {
+  const [called, setCalled] = useState([]);
   const [autoPlay, setAutoPlay] = useState(false);
   const [delay, setDelay] = useState(3000);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [sound, setSound] = useState(true);
+  const [dialog, setDialog] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const requestInProgress = useRef(false);
 
-  const [showExitPopup, setShowExitPopup] = useState(false);
-
-  const intervalRef = useRef(null);
-
-  // 🎲 GENERATE NUMBER
-  const generateNumber = async () => {
+  const draw = useCallback(async () => {
+    if (requestInProgress.current) return;
+    requestInProgress.current = true;
+    setBusy(true);
+    setError("");
     try {
-      const res = await axios.post(`${API}/generate`);
-
-      setCurrentNumber(res.data.current_number);
-      setLastFive(res.data.last_five);
-      setGeneratedNumbers(res.data.generated_numbers);
-      speakNumber(res.data.current_number);
-    } catch (err) {
-      console.error(err);
+      const { data } = await axios.post(`${api}/generate`);
+      if (!data) {
+        setAutoPlay(false);
+        return;
+      }
+      setCalled([...data.generated_numbers].reverse());
+      if (data.remaining_count === 0) setAutoPlay(false);
+      if (sound && window.speechSynthesis) {
+        const speech = new SpeechSynthesisUtterance(String(data.current_number));
+        speech.rate = 0.9;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(speech);
+      }
+    } catch {
+      setError("Could not draw a number. Please try again.");
+      setAutoPlay(false);
+    } finally {
+      requestInProgress.current = false;
+      setBusy(false);
     }
-  };
+  }, [sound]);
 
-  const speakNumber = (number) => {
-    if (!soundEnabled) return;
-
-    const speech = new SpeechSynthesisUtterance(number.toString());
-
-    speech.rate = 0.9;
-    speech.pitch = 1;
-
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
-  };
-
-  // 📜 HISTORY
-  const fetchHistory = async () => {
-    try {
-      const res = await axios.get(`${API}/history`);
-
-      setGeneratedNumbers(res.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // 🔄 RESET
-  const resetGame = async () => {
-    try {
-      await axios.post(`${API}/reset`);
-
-      setCurrentNumber(null);
-      setLastFive([]);
-      setGeneratedNumbers([]);
-
-      setShowExitPopup(false);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // ▶️ AUTOPLAY
   useEffect(() => {
-    if (autoPlay) {
-      intervalRef.current = setInterval(() => {
-        generateNumber();
-      }, delay);
-    } else {
-      clearInterval(intervalRef.current);
+    if (!autoPlay) return;
+    const interval = setInterval(draw, delay);
+    return () => clearInterval(interval);
+  }, [autoPlay, draw, delay]);
+
+  async function loadHistory() {
+    if (requestInProgress.current) return;
+    setDialog("history");
+    requestInProgress.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await axios.get(`${api}/history`);
+      setCalled(data);
+    } catch {
+      setError("Could not load the number history.");
+    } finally {
+      requestInProgress.current = false;
+      setBusy(false);
     }
+  }
 
-    return () => clearInterval(intervalRef.current);
-  }, [autoPlay, delay]);
-
-  // 📜 OPEN HISTORY
-  useEffect(() => {
-    if (historyOpen) {
-      fetchHistory();
+  async function reset() {
+    if (requestInProgress.current) return;
+    requestInProgress.current = true;
+    setBusy(true);
+    setAutoPlay(false);
+    setError("");
+    try {
+      await axios.post(`${api}/reset`);
+      setCalled([]);
+      setDialog(null);
+      window.speechSynthesis?.cancel();
+    } catch {
+      setError("Could not reset the game. Please try again.");
+    } finally {
+      requestInProgress.current = false;
+      setBusy(false);
     }
-  }, [historyOpen]);
+  }
 
+  const finished = called.length >= numbers.length;
   return (
-    <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white flex">
-      {/* LEFT PANEL */}
-      <div className="w-[120px] border-r border-gray-300 dark:border-gray-800 p-4 flex flex-col gap-4">
-        {/* PLAY */}
-        <button
-          onClick={() => generateNumber()}
-          className="flex flex-col items-center gap-2 p-3 rounded-xl border border-green-400 text-green-400 hover:bg-green-400 hover:text-black transition"
-        >
-          <Play size={20} />
-          Play
-        </button>
-
-        {/* AUTOPLAY */}
-        <button
-          onClick={() => setAutoPlay(!autoPlay)}
-          className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition
-          ${
-            autoPlay
-              ? "bg-green-400 text-black border-green-400"
-              : "border-gray-500"
-          }`}
-        >
-          {autoPlay ? <Pause size={20} /> : <Play size={20} />}
-          Auto
-        </button>
-
-        {/* DELAY */}
-        <Listbox value={delay} onChange={setDelay}>
-          <div className="relative">
-            <Listbox.Button className="w-full p-2 rounded-md bg-white dark:bg-black text-black dark:text-white border border-gray-400 dark:border-gray-700 flex items-center justify-between">
-              {delay / 1000} sec
-              <ChevronDown size={18} />
-            </Listbox.Button>
-
-            <Listbox.Options className="absolute mt-1 w-full rounded-md bg-white dark:bg-black border border-gray-300 dark:border-gray-700 shadow-lg overflow-hidden z-50">
-              {[3000, 5000, 7000].map((item) => (
-                <Listbox.Option
-                  key={item}
-                  value={item}
-                  className={({ active, selected }) =>
-                    `cursor-pointer px-4 py-2 transition
-
-                    ${active ? "bg-green-400 text-black" : "text-black dark:text-white"}
-
-                    ${selected ? "font-semibold" : ""}`
-                  }
-                >
-                  {item / 1000} sec
-                </Listbox.Option>
-              ))}
-            </Listbox.Options>
-          </div>
-        </Listbox>
-
-        {/* HISTORY */}
-        <button
-          onClick={() => setHistoryOpen(!historyOpen)}
-          className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-500 hover:border-green-400 hover:text-green-400 transition"
-        >
-          <History size={20} />
-          History
-        </button>
-
-        {/* EXIT */}
-        <button
-          onClick={() => setShowExitPopup(true)}
-          className="flex flex-col items-center gap-2 p-3 rounded-xl border border-red-400 text-red-400 hover:bg-red-400 hover:text-black transition"
-        >
-          <X size={20} />
-          Exit
-        </button>
+    <div className="housie-panel">
+      <div className="housie-status">
+        <div>
+          <p className="mono">Current Number</p>
+          <output className="housie-number">{called[0] ?? "—"}</output>
+        </div>
+        <div>
+          <p className="mono">Recent Calls</p>
+          <div className="recent-calls">{called.slice(0, 5).map((number) => <span key={number}>{number}</span>)}</div>
+          <p>{finished ? "All numbers have been called." : `${called.length} of 90 called`}</p>
+        </div>
       </div>
-
-      {/* MAIN CONTENT */}
-      <div
-        className={`transition-all duration-300 flex-1 p-8 ${
-          historyOpen ? "mr-[280px]" : ""
-        }`}
-      >
-        {/* CURRENT NUMBER */}
-        <div className="flex flex-col items-center">
-          <div className="text-sm text-gray-500 mb-4">Last Numbers</div>
-
-          {/* LAST FIVE */}
-          <div className="flex gap-3 mb-6">
-            {lastFive.map((num, i) => (
-              <div
-                key={i}
-                className="w-10 h-10 rounded-full border border-green-400 text-green-400 flex items-center justify-center text-sm"
-              >
-                {num}
+      <div className="actions housie-controls">
+        <button className="button primary" type="button" disabled={busy || finished} onClick={draw}><Play size={16} /> Draw Number</button>
+        <button className="button secondary" type="button" aria-pressed={autoPlay} disabled={finished} onClick={() => setAutoPlay(!autoPlay)}>
+          {autoPlay ? <><Pause size={16} /> Pause Auto</> : <><Play size={16} /> Auto Play</>}
+        </button>
+        <label className="housie-speed">Speed
+          <select value={delay} onChange={(event) => setDelay(Number(event.target.value))}>
+            {[3000, 5000, 7000].map((value) => <option key={value} value={value}>{value / 1000} sec</option>)}
+          </select>
+        </label>
+        <button className="social" type="button" aria-label={sound ? "Mute numbers" : "Unmute numbers"} onClick={() => {
+          if (sound) window.speechSynthesis?.cancel();
+          setSound(!sound);
+        }}>{sound ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={loadHistory}><History size={16} /> History</button>
+        <button className="button secondary" type="button" onClick={() => setDialog("exit")}>Exit</button>
+      </div>
+      {error && <p className="form-status error" role="alert">{error}</p>}
+      <div className="housie-board" role="group" aria-label="Housie number board">
+        {numbers.map((number) => <span key={number} data-called={called.includes(number)} aria-label={called.includes(number) ? `${number}, called` : undefined}>{number}</span>)}
+      </div>
+      <Dialog open={Boolean(dialog)} onClose={() => setDialog(null)} className="app-dialog">
+        <div className="dialog-shade" />
+        <div className="dialog-center">
+          <DialogPanel className="dialog-content surface">
+            <DialogTitle>{dialog === "history" ? "Number History" : "Exit Game?"}</DialogTitle>
+            {dialog === "history" ? (
+              <>
+                {busy && <p role="status">Loading history…</p>}
+                {!busy && !error && called.length === 0 && <p>No numbers have been called.</p>}
+                <div className="recent-calls">{called.map((number) => <span key={number}>{number}</span>)}</div>
+                <button className="button secondary" type="button" onClick={() => setDialog(null)}>Close</button>
+              </>
+            ) : (
+              <div className="actions">
+                <button className="button primary" type="button" onClick={() => setDialog(null)}>Resume Game</button>
+                <button className="button secondary" type="button" disabled={busy} onClick={reset}><RotateCcw size={16} /> Start New Game</button>
+                <Link className="button secondary" to="/projects/games">Exit Game</Link>
               </div>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-6">
-            {/* BIG NUMBER */}
-            <div className="w-40 h-40 md:w-52 md:h-52 rounded-full border-4 border-green-400 flex items-center justify-center text-6xl md:text-7xl font-bold text-green-400 shadow-[0_0_40px_rgba(74,222,128,0.25)]">
-              {currentNumber || "--"}
-            </div>
-
-            {/* SOUND BUTTON */}
-            <button
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className={`w-12 h-12 rounded-full border flex items-center justify-center transition
-              ${
-                soundEnabled
-                  ? "border-green-400 text-green-400"
-                  : "border-gray-500 text-gray-500"
-              }`}
-            >
-              {soundEnabled ? <Volume2 /> : <VolumeX />}
-            </button>
-          </div>
+            )}
+            {error && <p className="form-status error" role="alert">{error}</p>}
+          </DialogPanel>
         </div>
-
-        {/* GRID */}
-        {/* <div className="mt-16 grid grid-cols-5 md:grid-cols-10 gap-3"> */}
-        <div className="mt-12 grid grid-cols-5 md:grid-cols-10 gap-2">
-          {Array.from({ length: 90 }, (_, i) => i + 1).map((num) => {
-            const selected = generatedNumbers.includes(num);
-
-            return (
-              <div
-                key={num}
-                // className={`h-14 rounded-xl border flex items-center justify-center text-lg font-semibold transition
-                className={`h-10 md:h-12 rounded-lg border flex items-center justify-center text-sm md:text-base font-semibold transition
-                ${
-                  selected
-                    ? "bg-green-400 text-black border-green-400"
-                    : "border-gray-300 dark:border-gray-700"
-                }`}
-              >
-                {num}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* HISTORY PANEL */}
-      <div
-        className={`fixed right-0 top-0 h-full w-[280px]
-        bg-white dark:bg-black border-l border-gray-300 dark:border-gray-800
-        transition-transform duration-300 p-6
-        ${historyOpen ? "translate-x-0" : "translate-x-full"}`}
-      >
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-semibold text-green-400">History</h2>
-
-          <button onClick={() => setHistoryOpen(false)}>
-            <X />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-4 gap-3 overflow-y-auto max-h-[85vh]">
-          {[...generatedNumbers].reverse().map((num, i) => (
-            <div
-              key={i}
-              className="h-12 rounded-lg bg-green-400 text-black flex items-center justify-center font-semibold"
-            >
-              {num}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* EXIT POPUP */}
-      {showExitPopup && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-black border border-gray-300 dark:border-gray-800 rounded-2xl p-6 w-[320px]">
-            <h2 className="text-xl font-semibold mb-6">Exit Game?</h2>
-
-            <div className="flex flex-col gap-3">
-              {/* RESUME */}
-              <button
-                onClick={() => setShowExitPopup(false)}
-                className="p-3 rounded-lg border border-gray-400 hover:border-green-400 hover:text-green-400 transition"
-              >
-                Resume Game
-              </button>
-
-              {/* NEW GAME */}
-              <button
-                onClick={resetGame}
-                className="p-3 rounded-lg border border-green-400 text-green-400 hover:bg-green-400 hover:text-black transition flex items-center justify-center gap-2"
-              >
-                <RotateCcw size={18} />
-                Start New Game
-              </button>
-
-              {/* EXIT */}
-              <button
-                onClick={() => window.history.back()}
-                className="p-3 rounded-lg border border-red-400 text-red-400 hover:bg-red-400 hover:text-black transition"
-              >
-                Exit Game
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </div>
   );
 }
-
-export default HousiePage;

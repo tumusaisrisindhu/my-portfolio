@@ -1,65 +1,45 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
-const messages = [
-  "Hello!",
-  "Bonjour!",
-  "Hola!",
-  "Ciao!",
-  "Hallo!",
-  "Olá!",
-  "नमस्ते!",
-  "こんにちは!",
-  "안녕하세요!",
-  "నమస్కారం!",
+const greetings = [
+  { text: "Hello!", lang: "en" },
+  { text: "Bonjour!", lang: "fr" },
+  { text: "Hola!", lang: "es" },
+  { text: "Namaste!", lang: "hi-Latn" },
 ];
 
-function HelloIntro({ onFinish }) {
+export default function HelloIntro({ onFinish }) {
   const [index, setIndex] = useState(0);
-  const [show, setShow] = useState(true);
+  const greeting = greetings[index];
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (index >= messages.length) {
-      setTimeout(onFinish, 500);
-      return;
-    }
+    const timer = window.setTimeout(() => {
+      if (index === greetings.length - 1) onFinish();
+      else setIndex(index + 1);
+    }, 400);
 
-    const isFirst = index === 0;
-    const isLast = index === messages.length - 1;
-
-    const holdTime = isFirst || isLast ? 500 : 150;
-
-    const timer = setTimeout(() => {
-      setShow(false); // trigger exit
-    }, holdTime);
-
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [index, onFinish]);
 
   return (
-    <div className="fixed inset-0 bg-black flex items-center justify-center z-50">
-      <AnimatePresence
-        mode="wait"
-        onExitComplete={() => {
-          setIndex((prev) => prev + 1); // ✅ only increment AFTER exit
-          setShow(true); // show next
-        }}
-      >
-        {show && index < messages.length && (
-          <motion.h1
-            key={messages[index]}
-            initial={{ opacity: 0, y: 20 }}
+    <motion.div className="hello-intro" exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.24 }}>
+      <span className="sr-only" role="status">Opening portfolio</span>
+      {reduceMotion ? <span aria-hidden="true" lang={greeting.lang}>{greeting.text}</span> : (
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            aria-hidden="true"
+            key={greeting.lang}
+            lang={greeting.lang}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
-            className="text-4xl md:text-6xl font-bold text-white"
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.13 }}
           >
-            {messages[index]}
-          </motion.h1>
-        )}
-      </AnimatePresence>
-    </div>
+            {greeting.text}
+          </motion.span>
+        </AnimatePresence>
+      )}
+    </motion.div>
   );
 }
-
-export default HelloIntro;

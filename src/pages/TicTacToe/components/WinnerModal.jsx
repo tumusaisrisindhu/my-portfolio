@@ -1,133 +1,30 @@
-// import Confetti from "react-confetti";
-// import { motion } from "framer-motion";
-
-// function WinnerModal({ winner, isTie, playerName, onReset }) {
-//   return (
-//     <>
-//       {/* Confetti ABOVE overlay */}
-//       {!isTie && (
-//         <div className="fixed inset-0 z-[60] pointer-events-none">
-//           <Confetti />
-//         </div>
-//       )}
-
-//       {/* Dark overlay */}
-//       <div
-//         className="
-//           fixed inset-0 z-50
-//           flex items-center justify-center
-//           bg-black/60
-//         "
-//       >
-//         {/* ONLY TEXT */}
-//         <motion.div
-//           initial={{ opacity: 0, scale: 0.7 }}
-//           animate={{ opacity: 1, scale: 1 }}
-//           transition={{
-//             type: "spring",
-//             stiffness: 120,
-//           }}
-//           className="text-center"
-//         >
-//           <h1
-//             className="
-//               text-6xl
-//               font-extrabold
-//               tracking-wide
-//               text-green-400
-//               drop-shadow-[0_0_25px_rgba(74,222,128,0.8)]
-//             "
-//           >
-//             {isTie ? "MATCH TIE" : `${playerName} Wins`}
-//           </h1>
-
-//           <button
-//             onClick={onReset}
-//             className="
-//               mt-10
-//               rounded-xl
-//               bg-green-400
-//               px-6 py-3
-//               text-lg
-//               font-bold
-//               text-black
-//               transition-all
-//               hover:scale-105
-//             "
-//           >
-//             Play Again
-//           </button>
-//         </motion.div>
-//       </div>
-//     </>
-//   );
-// }
-
-// export default WinnerModal;
-
+import { useState } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
+import { useReducedMotion } from "framer-motion";
 import Confetti from "react-confetti";
-import { motion } from "framer-motion";
 
-function WinnerModal({ winner, isTie, playerName, onReset }) {
+export default function WinnerModal({ isTie, playerName, busy, error, onReset }) {
+  const reduceMotion = useReducedMotion();
+  const [open, setOpen] = useState(true);
+  const result = isTie ? "Match drawn" : `${playerName} wins!`;
+
   return (
     <>
-      {/* Confetti ABOVE overlay */}
-      {!isTie && (
-        <div className="fixed inset-0 z-[60] pointer-events-none">
-          <Confetti />
+      <p className="game-result" role="status">{result}</p>
+      <Dialog open={open} onClose={setOpen} className="app-dialog">
+        <div className="dialog-shade" />
+        {!isTie && !reduceMotion && <div className="pointer-events-none fixed inset-0" aria-hidden="true"><Confetti recycle={false} numberOfPieces={125} /></div>}
+        <div className="dialog-center">
+          <DialogPanel className="dialog-content surface">
+            <DialogTitle>{result}</DialogTitle>
+            <div className="actions">
+              <button className="button primary" type="button" disabled={busy} onClick={onReset}>Play Again</button>
+              <button className="button secondary" type="button" onClick={() => setOpen(false)}>View Board</button>
+            </div>
+            {error && <p className="form-status error" role="alert">{error}</p>}
+          </DialogPanel>
         </div>
-      )}
-
-      {/* Dark overlay */}
-      <div
-        className="
-          fixed inset-0 z-50
-          flex items-center justify-center
-          bg-black/60
-        "
-      >
-        {/* ONLY TEXT */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.7 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{
-            type: "spring",
-            stiffness: 120,
-          }}
-          className="text-center"
-        >
-          <h1
-            className="
-              text-6xl
-              font-extrabold
-              tracking-wide
-              text-green-400
-              drop-shadow-[0_0_25px_rgba(74,222,128,0.8)]
-            "
-          >
-            {isTie ? "MATCH TIE" : `${playerName} WINS`}
-          </h1>
-
-          <button
-            onClick={onReset}
-            className="
-              mt-10
-              rounded-xl
-              bg-green-400
-              px-6 py-3
-              text-lg
-              font-bold
-              text-black
-              transition-all
-              hover:scale-105
-            "
-          >
-            Play Again
-          </button>
-        </motion.div>
-      </div>
+      </Dialog>
     </>
   );
 }
-
-export default WinnerModal;

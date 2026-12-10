@@ -1,47 +1,8 @@
-import { motion } from "framer-motion";
-
-function Square({ value, onClick }) {
+export default function Square({ value, index, disabled, onClick }) {
   return (
-    <motion.button
-      whileHover={{ scale: 1.05 }}
-      whileTap={{ scale: 0.95 }}
-      onClick={onClick}
-      // className="
-      //   h-28
-      //   w-28
-      //   rounded-2xl
-      //   border
-      //   border-white/10
-      //   bg-white/5
-      //   text-5xl
-      //   font-bold
-      //   text-green-400
-      //   backdrop-blur-lg
-      //   transition-all
-      //   hover:bg-white/10
-      // "
-      className="
-        h-28
-        w-28
-        rounded-2xl
-        border-2
-        border-black/30
-        bg-gray-100
-        text-5xl
-        font-bold
-        text-green-400
-        transition-all
-        hover:bg-gray-200
-        dark:border-white/10
-        dark:bg-white/5
-        dark:hover:bg-white/10
-      "
-    >
-      <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}>
-        {value}
-      </motion.span>
-    </motion.button>
+    <button type="button" className="tic-square" data-mark={value} disabled={disabled || Boolean(value)}
+      aria-label={`Square ${index + 1}: ${value || "empty"}`} onClick={onClick}>
+      {value}
+    </button>
   );
 }
-
-export default Square;

@@ -1,309 +1,143 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import axios from "axios";
-import { Plus, MoreVertical, Check, Pencil, Trash } from "lucide-react";
+import { Check, ClipboardList, Pencil, Plus, Trash } from "lucide-react";
+import { apiOrigin } from "../services/apiOrigin";
 
-function TodoPage() {
-  const API = "http://localhost:5000/todos";
+const api = `${apiOrigin}/todos`;
 
-  const [todos, setTodos] = useState([]);
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState("create"); // create | edit | preview
-  const [activeTodo, setActiveTodo] = useState(null);
-
-  const [title, setTitle] = useState("");
-  const [items, setItems] = useState([]);
-
-  const [menuOpen, setMenuOpen] = useState(null);
-  const dropdownRef = useRef(null);
-
-  // 🔄 FETCH
-  const fetchTodos = async () => {
-    const res = await axios.get(API);
-    setTodos(res.data);
-  };
+export default function TodoPage() {
+  const [todos, setTodos] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetchTodos();
+    const controller = new AbortController();
+    axios.get(api, { signal: controller.signal })
+      .then(({ data }) => setTodos(data))
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Could not load your lists. Refresh to try again.");
+      });
+    return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setMenuOpen(null);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, []);
-
-  // 🧠 OPEN MODAL
-  const openModal = (type, todo = null) => {
-    setMode(type);
-    setActiveTodo(todo);
-
-    if (todo) {
-      setTitle(todo.title);
-      setItems(todo.items);
-    } else {
-      setTitle("");
-      setItems([{ text: "", completed: false }]);
-    }
-
-    setOpen(true);
-  };
-
-  // ➕ ADD ITEM
-  const addItem = () => {
-    setItems([...items, { text: "", completed: false }]);
-  };
-
-  // ✏️ UPDATE TEXT
-  const updateItem = (i, val) => {
-    const updated = [...items];
-    updated[i].text = val;
-    setItems(updated);
-  };
-
-  // ✅ TOGGLE CHECK
-  const toggleCheck = (i) => {
-    const updated = [...items];
-    updated[i].completed = !updated[i].completed;
-    setItems(updated);
-  };
-
-  // ❌ DELETE ITEM
-  const deleteItem = (i) => {
-    setItems(items.filter((_, index) => index !== i));
-  };
-
-  // 💾 SAVE (CREATE / UPDATE)
-  const handleSave = async () => {
-    if (mode === "create") {
-      await axios.post(API, { title, items });
-    } else {
-      await axios.put(`${API}/${activeTodo.id}`, { title, items });
-    }
-
-    setOpen(false);
-    fetchTodos();
-  };
-
-  // ❌ DELETE TODO
-  const handleDelete = async (id) => {
-    await axios.delete(`${API}/${id}`);
-    fetchTodos();
-  };
-
-  // ✅ MARK ALL COMPLETE
-  const markAllComplete = async (todo) => {
-    const updatedItems = todo.items.map((i) => ({
-      ...i,
-      completed: true,
-    }));
-
-    await axios.put(`${API}/${todo.id}`, {
-      title: todo.title,
-      items: updatedItems,
+  function open(mode, list) {
+    setError("");
+    setDraft({
+      mode,
+      id: list?.id,
+      title: list?.title ?? "",
+      items: list ? list.items.map((item) => ({ ...item })) : [{ text: "", completed: false }],
     });
+  }
 
-    fetchTodos();
-  };
+  function changeItem(index, fields) {
+    setDraft({ ...draft, items: draft.items.map((item, i) => i === index ? { ...item, ...fields } : item) });
+  }
+
+  async function run(request, onSuccess) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await request();
+      onSuccess(data);
+    } catch {
+      setError("Your change could not be saved. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(event) {
+    event.preventDefault();
+    if (draft.mode === "preview") return;
+    const title = draft.title.trim();
+    if (!title) {
+      setError("Give your list a title.");
+      return;
+    }
+    const { id, items } = draft;
+    const update = id !== undefined;
+    run(() => update ? axios.put(`${api}/${id}`, { title, items }) : axios.post(api, { title, items }), (saved) => {
+      setTodos((current) => update ? current.map((list) => list.id === id ? saved : list) : [...(current || []), saved]);
+      setDraft(null);
+    });
+  }
+
+  function complete(list) {
+    const items = list.items.map((item) => ({ ...item, completed: true }));
+    run(() => axios.put(`${api}/${list.id}`, { title: list.title, items }), (saved) => {
+      setTodos((current) => current.map((item) => item.id === list.id ? saved : item));
+    });
+  }
+
+  function remove(id) {
+    run(() => axios.delete(`${api}/${id}`), () => setTodos((current) => current.filter((list) => list.id !== id)));
+  }
+
+  const preview = draft?.mode === "preview";
 
   return (
-    <div className="p-10 bg-white dark:bg-black min-h-screen text-black dark:text-white">
-      {/* HEADER */}
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-green-400">Todo List</h1>
-
-        <button
-          onClick={() => openModal("create")}
-          className="flex items-center gap-2 px-4 py-2 border border-green-400 text-green-400 rounded-md hover:bg-green-400 hover:text-black transition"
-        >
-          <Plus size={18} /> Add
-        </button>
+    <div className="todo-panel">
+      <div className="section-heading">
+        <h2>Your Lists</h2>
+        <button className="button primary" type="button" disabled={!todos || busy} onClick={() => open("create")}><Plus size={17} /> Add List</button>
       </div>
-
-      {/* GRID */}
-      {todos.length === 0 ? (
-        <div className="h-[60vh] flex items-center justify-center">
-          <p className="text-gray-500 text-xl">Add your first todo list</p>
-        </div>
-      ) : (
-        <div className="grid md:grid-cols-3 gap-6">
-          {todos.map((todo) => {
-            const allDone = todo.items.every((i) => i.completed);
-
-            return (
-              <div
-                key={todo.id}
-                className={`p-5 rounded-xl border border-gray-300 dark:border-gray-700 shadow-md dark:shadow-[0_0_20px_rgba(255,255,255,0.08)] relative bg-white dark:bg-black
-                ${allDone ? "opacity-60" : ""}`}
-              >
-                <div className="flex justify-between items-center">
-                  <h2 className="font-semibold text-lg">{todo.title}</h2>
-                  <div className="relative">
-                    <button onClick={() => setMenuOpen(todo.id)}>
-                      <MoreVertical />
-                    </button>
-
-                    {menuOpen === todo.id && (
-                      <div
-                        ref={dropdownRef}
-                        className="absolute right-0 mt-2 bg-white dark:bg-black border border-gray-300 dark:border-gray-700 rounded-md shadow-md z-50 min-w-[180px]"
-                      >
-                        <button
-                          onClick={() => {
-                            openModal("edit", todo);
-                            setMenuOpen(null);
-                          }}
-                          className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          Edit
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            openModal("preview", todo);
-                            setMenuOpen(null);
-                          }}
-                          className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          Preview
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            handleDelete(todo.id);
-                            setMenuOpen(null);
-                          }}
-                          className="block w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          Delete
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            markAllComplete(todo);
-                            setMenuOpen(null);
-                          }}
-                          className="block w-full text-left px-4 py-2 text-sm text-green-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          Mark all complete
-                        </button>
-                      </div>
+      {!draft && error && <p className="app-error" role="alert">{error}</p>}
+      {!todos && !error && <p className="app-loading" role="status">Loading lists…</p>}
+      {todos?.length === 0 && (
+        <div className="todo-empty"><ClipboardList size={36} /><h3>No lists yet</h3><p>Add your first checklist to get started.</p></div>
+      )}
+      <div className="todo-grid">
+        {todos?.map((list) => {
+          const completed = list.items.filter((item) => item.completed).length;
+          return (
+            <article className="todo-card" key={list.id}>
+              <h3><button type="button" onClick={() => open("preview", list)}>{list.title}</button></h3>
+              <p className="mono">{completed} of {list.items.length} completed</p>
+              <ul>{list.items.slice(0, 3).map((item, i) => <li className={item.completed ? "completed" : ""} key={i}>{item.text}</li>)}</ul>
+              <div className="actions">
+                <button type="button" className="button secondary small" onClick={() => open("edit", list)} aria-label={`Edit ${list.title}`}><Pencil size={14} /> Edit</button>
+                <button type="button" className="button secondary small" disabled={busy || completed === list.items.length} onClick={() => complete(list)}><Check size={15} /> Mark All Complete</button>
+                <button type="button" className="social" disabled={busy} aria-label={`Delete ${list.title}`} onClick={() => remove(list.id)}><Trash size={15} /></button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {draft && (
+        <Dialog open onClose={() => { if (!busy) setDraft(null); }} className="app-dialog">
+          <div className="dialog-shade" />
+          <div className="dialog-center">
+            <DialogPanel className="dialog-content surface">
+              <DialogTitle>{preview ? draft.title : draft.mode === "create" ? "New list" : "Edit list"}</DialogTitle>
+              <form className="tool-form" onSubmit={save}>
+                {!preview && <label>List title<input required value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>}
+                {draft.items.map((item, i) => (
+                  <div className="todo-item" key={i}>
+                    <input type="checkbox" disabled={preview} aria-label={`Complete item ${i + 1}`} checked={item.completed} onChange={(event) => changeItem(i, { completed: event.target.checked })} />
+                    {preview ? <p className={item.completed ? "completed" : ""}>{item.text}</p> : (
+                      <>
+                        <input type="text" aria-label={`Item ${i + 1}`} placeholder="Task description" value={item.text} onChange={(event) => changeItem(i, { text: event.target.value })} />
+                        <button type="button" className="social" aria-label={`Remove item ${i + 1}`} onClick={() => setDraft({ ...draft, items: draft.items.filter((_, index) => index !== i) })}><Trash size={15} /></button>
+                      </>
                     )}
                   </div>
+                ))}
+                {!preview && <button className="button secondary small justify-self-start" type="button" onClick={() => setDraft({ ...draft, items: [...draft.items, { text: "", completed: false }] })}><Plus size={15} /> Add Item</button>}
+                {error && <p className="form-status error" role="alert">{error}</p>}
+                <div className="actions">
+                  <button className="button secondary" type="button" disabled={busy} onClick={() => setDraft(null)}>Close</button>
+                  {preview ? <button className="button primary" type="button" onClick={() => setDraft({ ...draft, mode: "edit" })}>Edit</button>
+                    : <button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>}
                 </div>
-
-                <hr className="my-2 border-gray-300 dark:border-gray-700" />
-
-                <ul className="mt-3 text-sm">
-                  {todo.items.slice(0, 3).map((item, i) => (
-                    <li
-                      key={i}
-                      className={item.completed ? "line-through" : ""}
-                    >
-                      • {item.text}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* MODAL */}
-      {open && (
-        <div className="fixed inset-0 bg-black/50 flex justify-center items-center">
-          <div className="bg-white dark:bg-black p-6 rounded-xl w-full max-w-md">
-            <h2 className="text-xl mb-4 font-semibold capitalize">
-              {mode} Todo
-            </h2>
-
-            <input
-              placeholder="Title"
-              value={title}
-              disabled={mode === "preview"}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full mb-4 p-2 border rounded-md bg-transparent"
-            />
-
-            <hr className="mb-4 border-gray-300 dark:border-gray-700" />
-
-            {items.map((item, i) => (
-              <div key={i} className="flex items-center gap-2 mb-3">
-                {/* CHECKBOX */}
-                <input
-                  type="checkbox"
-                  checked={item.completed}
-                  disabled={mode === "preview"}
-                  onChange={() => toggleCheck(i)}
-                />
-
-                {/* PREVIEW */}
-                {mode === "preview" ? (
-                  <p
-                    className={`flex-1 ${
-                      item.completed ? "line-through text-gray-500" : ""
-                    }`}
-                  >
-                    {item.text}
-                  </p>
-                ) : (
-                  <input
-                    value={item.text}
-                    placeholder="Add a item"
-                    onChange={(e) => updateItem(i, e.target.value)}
-                    className="flex-1 p-2 border rounded-md bg-transparent"
-                  />
-                )}
-
-                {/* DELETE */}
-                {mode !== "preview" && (
-                  <button onClick={() => deleteItem(i)}>
-                    <Trash size={16} />
-                  </button>
-                )}
-              </div>
-            ))}
-
-            {mode !== "preview" && (
-              <button onClick={addItem} className="text-green-400 text-sm mb-4">
-                + Add item
-              </button>
-            )}
-
-            <div className="flex justify-end gap-3">
-              <button onClick={() => setOpen(false)}>Close</button>
-
-              {mode === "preview" && (
-                <button
-                  onClick={() => setMode("edit")}
-                  className="px-4 py-2 border rounded-md"
-                >
-                  Edit
-                </button>
-              )}
-
-              {mode !== "preview" && (
-                <button
-                  onClick={handleSave}
-                  className="px-4 py-2 border rounded-md hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black"
-                >
-                  Save
-                </button>
-              )}
-            </div>
+              </form>
+            </DialogPanel>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
 }
-
-export default TodoPage;

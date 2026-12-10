@@ -1,13 +1,9 @@
 import Square from "./Square";
 
-function Board({ board, onSquareClick }) {
+export default function Board({ board, disabled, onSquareClick }) {
   return (
-    <div className="grid grid-cols-3 gap-4">
-      {board.map((cell, index) => (
-        <Square key={index} value={cell} onClick={() => onSquareClick(index)} />
-      ))}
+    <div className="tic-board" role="group" aria-label="Tic-tac-toe board">
+      {board.map((cell, index) => <Square key={index} value={cell} index={index} disabled={disabled} onClick={() => onSquareClick(index)} />)}
     </div>
   );
 }
-
-export default Board;
